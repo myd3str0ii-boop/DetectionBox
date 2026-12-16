@@ -4,7 +4,7 @@ license="MIT"
 
 [[mods]]
 modId="detectionbox"
-version="1.0.0"
+version="1.1.0"
 displayName="Detection Box"
 displayTest="IGNORE_ALL_VERSION"
 description="Cadre de détection vert avec le nom autour des mobs visibles."

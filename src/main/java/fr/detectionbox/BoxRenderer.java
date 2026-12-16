@@ -2,6 +2,7 @@ package fr.detectionbox;
 
 import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -22,8 +23,11 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.joml.Vector4f;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 @Mod.EventBusSubscriber(modid = DetectionBoxMod.MODID, value = Dist.CLIENT)
@@ -57,7 +61,10 @@ public final class BoxRenderer {
     /** Dessiné avec le HUD, donc après les shaders. */
     public static void render(ForgeGui gui, GuiGraphics graphics, float tickDelta, int guiWidth, int guiHeight) {
         Minecraft mc = Minecraft.getInstance();
-        if (!ready || !enabled || mc.level == null || mc.player == null || mc.options.hideGui) return;
+        if (!ready || !enabled || mc.level == null || mc.player == null || mc.options.hideGui) {
+            Skeletons.FRAME.clear();
+            return;
+        }
         ready = false;
 
         Window window = mc.getWindow();
@@ -65,25 +72,86 @@ public final class BoxRenderer {
         int height = window.getHeight();
         float scale = Math.max(0.6F, height / 1080F) * Config.SCALE.get().floatValue();
         float toPixels = (float) (1.0 / window.getGuiScale());
-        double max = Config.DISTANCE.get();
-        int color = Config.color();
+        Config.Mode mode = Config.MODE.get();
+        double boxMax = Config.DISTANCE.get(), trackMax = Config.TRACKING_DISTANCE.get();
+        int color = Config.color(Config.COLOR);
 
         graphics.pose().pushPose();
         graphics.pose().scale(toPixels, toPixels, 1F); // on travaille en vrais pixels
         for (Entity entity : mc.level.entitiesForRendering()) {
             if (!(entity instanceof LivingEntity living) || !wanted(mc, living)) continue;
 
-            Vec3 offset = living.getPosition(partialTick).subtract(living.position());
-            AABB box = living.getBoundingBox().move(offset);
-            if (box.getCenter().distanceToSqr(camera) > max * max) continue;
+            Vec3 origin = living.getPosition(partialTick);
+            AABB box = living.getBoundingBox().move(origin.subtract(living.position()));
+            double distance = box.getCenter().distanceTo(camera);
+            List<Skeletons.Bone> bones = mode.tracking && distance <= trackMax
+                    ? Skeletons.FRAME.get(living.getId()) : null;
+            boolean showBox = mode.box && distance <= boxMax;
+            if (!showBox && bones == null) continue;
 
             int[] rect = project(box, width, height);
             if (rect == null || !visible(mc, box)) continue;
 
-            drawBox(graphics, rect, Math.max(1, Math.round(2 * scale)), color);
-            if (Config.SHOW_NAME.get()) drawName(mc, graphics, living, rect, scale, color);
+            if (bones != null) {
+                // Plus le mob est loin, plus les bâtons sont fins.
+                float near = clamp((float) (6 / Math.max(distance, 0.1)), 0.4F, 1.2F);
+                drawSkeleton(graphics, origin, bones, width, height, Math.max(1, Math.round(7 * scale * near)));
+            }
+            if (showBox) {
+                drawBox(graphics, rect, Math.max(1, Math.round(2 * scale)), color);
+                if (Config.SHOW_NAME.get()) drawName(mc, graphics, living, rect, scale, color);
+            }
         }
         graphics.pose().popPose();
+        Skeletons.FRAME.clear();
+    }
+
+    private static void drawSkeleton(GuiGraphics g, Vec3 origin, List<Skeletons.Bone> bones,
+                                     int width, int height, int thickness) {
+        int stick = Config.color(Config.TRACKING_COLOR);
+        int joint = Config.color(Config.JOINT_COLOR);
+        List<float[]> joints = new ArrayList<>();
+        for (Skeletons.Bone bone : bones) {
+            Vector4f a = clip(origin, bone.a()), b = clip(origin, bone.b());
+            if (a.w >= NEAR) joints.add(screen(a, width, height));
+            if (b.w >= NEAR) joints.add(screen(b, width, height));
+            if (a.w < NEAR && b.w < NEAR) continue;
+            if (a.w < NEAR) a = new Vector4f(a).lerp(b, (NEAR - a.w) / (b.w - a.w));
+            if (b.w < NEAR) b = new Vector4f(b).lerp(a, (NEAR - b.w) / (a.w - b.w));
+            line(g, screen(a, width, height), screen(b, width, height), thickness, stick);
+        }
+        // Les articulations passent au-dessus de tous les bâtons.
+        for (float[] j : joints) dot(g, j, Math.max(1, Math.round(thickness * 0.9F)), joint);
+    }
+
+    private static Vector4f clip(Vec3 origin, Vector3f p) {
+        return matrix.transform(new Vector4f(
+                (float) (origin.x + p.x - camera.x),
+                (float) (origin.y + p.y - camera.y),
+                (float) (origin.z + p.z - camera.z),
+                1F));
+    }
+
+    private static float[] screen(Vector4f v, int width, int height) {
+        return new float[]{(v.x / v.w + 1) / 2 * width, (1 - v.y / v.w) / 2 * height};
+    }
+
+    private static void line(GuiGraphics g, float[] a, float[] b, int thickness, int color) {
+        float dx = b[0] - a[0], dy = b[1] - a[1];
+        int length = Math.round(Math.min((float) Math.sqrt(dx * dx + dy * dy), 8000F));
+        g.pose().pushPose();
+        g.pose().translate(a[0], a[1], 0);
+        g.pose().mulPose(Axis.ZP.rotation((float) Math.atan2(dy, dx)));
+        g.fill(0, -thickness / 2, length, thickness - thickness / 2, color);
+        g.pose().popPose();
+    }
+
+    private static void dot(GuiGraphics g, float[] at, int radius, int color) {
+        int x = Math.round(at[0]), y = Math.round(at[1]);
+        for (int row = -radius; row < radius; row++) {
+            int half = (int) Math.round(Math.sqrt(radius * radius - (row + 0.5) * (row + 0.5)));
+            g.fill(x - half, y + row, x + half, y + row + 1, color);
+        }
     }
 
     private static boolean wanted(Minecraft mc, LivingEntity e) {
