@@ -1,0 +1,24 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="detectionbox"
+version="1.0.0"
+displayName="Detection Box"
+displayTest="IGNORE_ALL_VERSION"
+description="Cadre de détection vert avec le nom autour des mobs visibles."
+
+[[dependencies.detectionbox]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="CLIENT"
+
+[[dependencies.detectionbox]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.20.2)"
+ordering="NONE"
+side="CLIENT"

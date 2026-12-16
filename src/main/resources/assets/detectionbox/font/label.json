@@ -1,0 +1,7 @@
+{
+  "providers": [
+    { "type": "ttf", "file": "detectionbox:vt323.ttf", "size": 25.0, "oversample": 1.0, "shift": [0.0, 0.0] },
+    { "type": "reference", "id": "minecraft:include/default" },
+    { "type": "reference", "id": "minecraft:include/unifont" }
+  ]
+}

@@ -1,0 +1,11 @@
+DETECTION BOX - Forge 1.20.1
+
+Compiler (JDK 17 et connexion Internet requis) :
+  Windows      : gradlew.bat build
+  Linux / macOS: ./gradlew build
+Le mod est ensuite dans build/libs/ : copiez le .jar dans le dossier mods.
+
+Touche B : activer / désactiver (modifiable dans les contrôles).
+Réglages : config/detectionbox-client.toml (distance, couleur, taille, nom, joueurs).
+
+Police : VT323 (licence SIL OFL, voir assets/detectionbox/font/OFL.txt).
